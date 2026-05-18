@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>労働条件通知書 受領システム</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    
+    <style>
+        body { font-family: sans-serif; text-align: center; background-color: #f4f6f8; margin: 0; padding: 0; }
+        
+        /* タブナビゲーション */
+        .tab-container { display: flex; background-color: #333; color: #fff; }
+        .tab-button { flex: 1; padding: 15px 0; cursor: pointer; font-size: 16px; font-weight: bold; text-align: center; border: none; background-color: #444; color: #ccc; transition: 0.3s; }
+        .tab-button.active { background-color: #ff5a5f; color: #fff; }
+        
+        /* コンテンツエリア */
+        .content-area { padding: 20px; max-width: 600px; margin: auto; box-sizing: border-box; }
+        .tab-content { display: none; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .tab-content.active { display: block; }
+        
+        .text-en { font-size: 13px; color: #666; display: block; margin-top: 4px; font-weight: normal; }
+        .btn { padding: 10px 20px; font-size: 16px; border: none; border-radius: 4px; cursor: pointer; display: inline-block; margin-top: 15px; }
+        .btn-text-en { font-size: 12px; display: block; margin-top: 2px; }
+
+        /* ▼▼▼ サイン画面用 ▼▼▼ */
+        .select-box { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #ccc; border-radius: 4px; margin-bottom: 20px; box-sizing: border-box; }
+        canvas { border: 2px solid #333; background-color: #fff; border-radius: 4px; touch-action: none; width: 100%; box-sizing: border-box; }
+        .btn-clear { background-color: #e0e0e0; color: #333; }
+        .btn-submit { background-color: #ff5a5f; color: #fff; font-weight: bold; }
+
+        /* ▼▼▼ 管理者画面用 ▼▼▼ */
+        #lockScreen { text-align: center; padding: 20px 0; }
+        .pin-input { font-size: 24px; padding: 10px; width: 150px; text-align: center; letter-spacing: 5px; border: 2px solid #ccc; border-radius: 4px; margin-bottom: 20px; }
+        .btn-unlock { background-color: #333; color: #fff; font-weight: bold; }
+        #adminDashboard { display: none; text-align: left; }
+        
+        /* カレンダーのスタイル */
+        .calendar-title { font-size: 18px; font-weight: bold; text-align: center; margin: 15px 0; }
+        .calendar-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .calendar-table th, .calendar-table td { border: 1px solid #ddd; width: 14.28%; height: 70px; text-align: left; vertical-align: top; padding: 4px; font-size: 12px; box-sizing: border-box; }
+        .calendar-table th { background-color: #f1f1f1; height: 30px; text-align: center; vertical-align: middle; font-weight: bold; font-size: 14px; }
+        .calendar-table th:first-child, .calendar-table td:first-child { color: red; }
+        .calendar-table th:last-child, .calendar-table td:last-child { color: blue; }
+        
+        /* 印（バッジ）のスタイル */
+        .stamp-badge { background-color: #e2f0d9; color: #385723; border: 1px solid #385723; border-radius: 3px; padding: 1px 3px; margin-top: 2px; font-size: 10px; font-weight: bold; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    </style>
+</head>
+<body>
+
+<div class="tab-container">
+    <button id="btnSignTab" class="tab-button active" onclick="switchTab('sign')">サイン入力 / Sign</button>
+    <button id="btnAdminTab" class="tab-button" onclick="switchTab('admin')">管理者画面 / Admin</button>
+</div>
+
+<div class="content-area">
+    
+    <div id="signTab" class="tab-content active">
+        <h3 style="margin-top: 0;">労働条件通知書 受領サイン<span class="text-en">Notice of Working Conditions - Signature</span></h3>
+
+        <div style="text-align: left; margin-bottom: 5px; font-weight: bold;">
+            名前を選んでください <span style="font-size:13px; color:#666; font-weight:normal;">/ Select your name</span>
+        </div>
+        <select id="staffSelect" class="select-box">
+            <option value="">-- 選択してください / Select your name --</option>
+            <option value="山田太郎">山田 太郎 (Yamada Taro)</option>
+            <option value="佐藤花子">佐藤 花子 (Sato Hanako)</option>
+            <option value="鈴木一郎">鈴木 一郎 (Suzuki Ichiro)</option>
+            <option value="Nguyen Van A">グエン ヴァン A (Nguyen Van A)</option>
+            <option value="Somsak">ソムサック (Somsak)</option>
+        </select>
+
+        <p style="font-size: 15px; text-align: left; line-height: 1.5;">
+            通知書の内容を確認の上、下記枠内にフルネームでサインをお願いします。
+            <span class="text-en">Please review the notification and sign your full name in the box below.</span>
+        </p>
+
+        <canvas id="sigCanvas" width="600" height="200"></canvas>
+        
+        <button class="btn btn-clear" onclick="clearCanvas()">書き直す<span class="btn-text-en">Clear</span></button>
+        <button class="btn btn-submit" id="btnSubmit" onclick="saveSignature()">確認して送信<span class="btn-text-en">Submit</span></button>
+    </div>
+
+    <div id="adminTab" class="tab-content">
+        
+        <div id="lockScreen">
+            <h2>管理者ロック</h2>
+            <p>6桁の暗証番号を入力してください</p>
+            <input type="password" id="pinCode" class="pin-input" maxlength="6" inputmode="numeric" placeholder="------">
+            <br>
+            <button class="btn btn-unlock" onclick="checkPin()">ロック解除</button>
+            <p id="errorMessage" style="color: red; display: none; margin-top: 10px;">暗証番号が間違っています</p>
+        </div>
+
+        <div id="adminDashboard">
+            <h2 style="text-align: center; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 5px;">受領確認カレンダー</h2>
+            <div class="calendar-title" id="calendarTitle">----年 --月</div>
+            <table class="calendar-table">
+                <thead>
+                    <tr><th>日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th>土</th></tr>
+                </thead>
+                <tbody id="calendarBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // ===================================================
+    // お客様のFirebase設定情報
+    // ===================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyD1hzy8AQHXkw26CDR3Cn4O-0RY2yK9GN4",
+      authDomain: "sign-app-6243f.firebaseapp.com",
+      databaseURL: "https://sign-app-6243f-default-rtdb.firebaseio.com",
+      projectId: "sign-app-6243f",
+      storageBucket: "sign-app-6243f.firebasestorage.app",
+      messagingSenderId: "570623197415",
+      appId: "1:570623197415:web:71760beca4969b3a272242"
+    };
+    
+    // Firebase初期化
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+    // データベースから取得したサインを一時保存する配列
+    let savedSignatures = [];
+
+    // タブ切り替え処理
+    function switchTab(tabName) {
+        document.getElementById('signTab').classList.remove('active');
+        document.getElementById('adminTab').classList.remove('active');
+        document.getElementById('btnSignTab').classList.remove('active');
+        document.getElementById('btnAdminTab').classList.remove('active');
+
+        if (tabName === 'sign') {
+            document.getElementById('signTab').classList.add('active');
+            document.getElementById('btnSignTab').classList.add('active');
+        } else if (tabName === 'admin') {
+            document.getElementById('adminTab').classList.add('active');
+            document.getElementById('btnAdminTab').classList.add('active');
+        }
+    }
+
+    // キャンバス（サイン入力）の処理
+    const canvas = document.getElementById('sigCanvas');
+    const ctx = canvas.getContext('2d');
+    let isDrawing = false;
+    ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.strokeStyle = '#000';
+
+    canvas.addEventListener('touchstart', startDrawing, {passive: false});
+    canvas.addEventListener('touchmove', draw, {passive: false});
+    canvas.addEventListener('touchend', stopDrawing);
+    canvas.addEventListener('mousedown', startDrawing);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', stopDrawing);
+    canvas.addEventListener('mouseout', stopDrawing);
+
+    function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: (clientX - rect.left) * (canvas.width / rect.width), y: (clientY - rect.top) * (canvas.height / rect.height) };
+    }
+    function startDrawing(e) { e.preventDefault(); isDrawing = true; const pos = getPos(e); ctx.beginPath(); ctx.moveTo(pos.x, pos.y); }
+    function draw(e) { e.preventDefault(); if (!isDrawing) return; const pos = getPos(e); ctx.lineTo(pos.x, pos.y); ctx.stroke(); }
+    function stopDrawing() { isDrawing = false; ctx.closePath(); }
+    function clearCanvas() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+
+    // サインをFirebaseに送信する処理
+    function saveSignature() {
+        const selectEl = document.getElementById('staffSelect');
+        const selectedName = selectEl.value;
+        const btnSubmit = document.getElementById('btnSubmit');
+
+        if (!selectedName) {
+            alert("名前を選択してください。\nPlease select your name.");
+            return;
+        }
+
+        // 送信ボタンを一時的に無効化（二重送信防止）
+        btnSubmit.disabled = true;
+        btnSubmit.innerText = "送信中...";
+
+        const dataURL = canvas.toDataURL('image/png');
+        const now = new Date();
+
+        // Firebaseにデータをプッシュ送信
+        database.ref('signatures/').push({
+            name: selectedName,
+            year: now.getFullYear(),
+            month: now.getMonth() + 1, // 0始まりなので+1
+            date: now.getDate(),
+            timestamp: firebase.database.ServerValue.TIMESTAMP
+        }, function(error) {
+            // 送信完了後にボタンを戻す
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = "確認して送信<span class='btn-text-en'>Submit</span>";
+            
+            if (error) {
+                alert("送信に失敗しました。もう一度お試しください。");
+            } else {
+                alert(selectedName + " さんのサインを受領しました！\nSignature received!");
+                clearCanvas();
+                selectEl.value = "";
+            }
+        });
+    }
+
+    // 管理者画面のロック解除 (設定されたPIN: 371026)
+    const SECRET_PIN = "371026";
+
+    function checkPin() {
+        const inputPin = document.getElementById('pinCode').value;
+        const errorMessage = document.getElementById('errorMessage');
+
+        if (inputPin === SECRET_PIN) {
+            document.getElementById('lockScreen').style.display = 'none';
+            document.getElementById('adminDashboard').style.display = 'block';
+            
+            // ロック解除に成功したらFirebaseからデータを読み込む
+            loadFirebaseData();
+        } else {
+            errorMessage.style.display = 'block';
+            document.getElementById('pinCode').value = '';
+        }
+    }
+
+    // Firebaseからデータを取得してカレンダーに反映する関数
+    function loadFirebaseData() {
+        database.ref('signatures/').on('value', function(snapshot) {
+            savedSignatures = [];
+            snapshot.forEach(function(childSnapshot) {
+                savedSignatures.push(childSnapshot.val());
+            });
+            // データの取得が完了したらカレンダーを描画
+            generateCalendar();
+        });
+    }
+
+    // カレンダー自動生成関数
+    function generateCalendar() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth();
+        
+        document.getElementById('calendarTitle').innerText = year + "年 " + (month + 1) + "月";
+
+        const firstDayWeek = new Date(year, month, 1).getDay();
+        const numDays = new Date(year, month + 1, 0).getDate();
+        const tbody = document.getElementById('calendarBody');
+        tbody.innerHTML = "";
+
+        let dateCount = 1;
+        let html = "";
+
+        // 最大6週分の行を作成
+        for (let i = 0; i < 6; i++) {
+            if (dateCount > numDays) break;
+            html += "<tr>";
+            for (let j = 0; j < 7; j++) {
+                if (i === 0 && j < firstDayWeek) {
+                    html += "<td></td>"; // 月初の空白
+                } else if (dateCount > numDays) {
+                    html += "<td></td>"; // 月末の空白
+                } else {
+                    html += "<td>" + dateCount;
+                    
+                    // データベース内のデータから、当日の日付に一致する人を探して印をつける
+                    const matches = savedSignatures.filter(s => s.year === year && s.month === (month + 1) && s.date === dateCount);
+                    matches.forEach(match => {
+                        html += "<span class='stamp-badge'>✔ " + match.name + "</span>";
+                    });
+
+                    html += "</td>";
+                    dateCount++;
+                }
+            }
+            html += "</tr>";
+        }
+        tbody.innerHTML = html;
+    }
+</script>
+
+</body>
+</html>
